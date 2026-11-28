@@ -28,7 +28,7 @@ from pathlib import Path
 try:
     import clickhouse_connect
 except ImportError:  # 没装包时仍可走容器内客户端
-    clickhouse_connect = None
+    clickhouse_connect = None  # type: ignore[assignment]
 
 
 BATCH_SIZE = 100_000
@@ -59,6 +59,10 @@ COLUMNS = (
     "email",
     "ownership_type",
     "occupancy_type",
+    "lead_score",
+    "score_band",
+    "line_type",
+    "tags",
 )
 
 CREATE_TABLE_SQL = f"""
@@ -74,7 +78,11 @@ CREATE TABLE IF NOT EXISTS {DATABASE}.{TABLE}
     last_sale_date String,
     email String,
     ownership_type LowCardinality(String),
-    occupancy_type LowCardinality(String)
+    occupancy_type LowCardinality(String),
+    lead_score UInt8 DEFAULT 0,
+    score_band LowCardinality(String) DEFAULT '弱',
+    line_type LowCardinality(String) DEFAULT 'unknown',
+    tags Array(LowCardinality(String)) DEFAULT []
 )
 ENGINE = ReplacingMergeTree()
 ORDER BY (phone)
@@ -169,7 +177,8 @@ CN_HEADERS = {
 }
 
 _NUMBER_RE = re.compile(r"\d+(?:\.\d+)?")
-_CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+# subprocess.CREATE_NO_WINDOW is Windows-only; use getattr with fallback
+_CREATE_NO_WINDOW: int = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # type: ignore[attr-defined]
 
 
 def configure_stdio() -> None:
@@ -184,7 +193,12 @@ def configure_stdio() -> None:
 
 
 def say(message: str) -> None:
-    print(message, flush=True)
+    try:
+        print(message, flush=True)
+    except UnicodeEncodeError:
+        # Fallback: replace emojis with ASCII equivalents
+        safe = message.encode("ascii", "replace").decode("ascii")
+        print(safe, flush=True)
 
 
 def parse_decimal(text: str) -> Decimal | None:
@@ -284,17 +298,17 @@ def normalize_token(value: str) -> str:
 
 def resolve_indexes(header: list[str]) -> dict[str, int]:
     alias_owner: dict[str, str] = {}
-    for field, names in ALIASES.items():
+    for field_name, names in ALIASES.items():
         for name in names:
-            alias_owner[name] = field
+            alias_owner[name] = field_name
 
     found: dict[str, int] = {}
     for idx, raw in enumerate(header):
         label = raw.strip()
         if not label:
             continue
-        field = CN_HEADERS.get(label) or alias_owner.get(normalize_token(label))
-        if field and field not in found:
+        field: str | None = CN_HEADERS.get(label) or alias_owner.get(normalize_token(label))
+        if field is not None and field not in found:
             found[field] = idx
 
     required = [
@@ -392,7 +406,16 @@ def coerce_record(raw: tuple) -> tuple:
     def number(value: object) -> int:
         if value is None or value == "":
             return 0
-        return int(value)
+        return int(str(value))
+
+    # Parse tags array from string representation
+    tags_raw = raw[14] if len(raw) > 14 else "[]"
+    if isinstance(tags_raw, str):
+        # Remove brackets and quotes, split by comma
+        tags_clean = tags_raw.strip("[]").replace('"', '').replace("'", "")
+        tags = [t.strip() for t in tags_clean.split(",") if t.strip()]
+    else:
+        tags = list(tags_raw) if tags_raw else []
 
     return (
         text(raw[0]),
@@ -406,6 +429,10 @@ def coerce_record(raw: tuple) -> tuple:
         text(raw[8]),
         text(raw[9]),
         text(raw[10]),
+        number(raw[11]),
+        text(raw[12]),
+        text(raw[13]),
+        tags,
     )
 
 
@@ -487,6 +514,8 @@ def escape_tsv(value: str) -> str:
 def render_tsv(rows: list[tuple]) -> bytes:
     lines = []
     for row in rows:
+        # Convert tags array to string representation for TSV
+        tags_str = "[" + ",".join(f'"{tag}"' for tag in row[14]) + "]" if row[14] else "[]"
         lines.append(
             "\t".join(
                 (
@@ -501,6 +530,10 @@ def render_tsv(rows: list[tuple]) -> bytes:
                     escape_tsv(row[8]),
                     escape_tsv(row[9]),
                     escape_tsv(row[10]),
+                    str(row[11]),
+                    escape_tsv(row[12]),
+                    escape_tsv(row[13]),
+                    escape_tsv(tags_str),
                 )
             )
         )
@@ -645,31 +678,44 @@ class DockerInserter:
 
 
 def connect(password: str = ""):
-    """默认 password=''。8123 若拒绝空密码，再改走容器内客户端。"""
-    if clickhouse_connect is not None and password == "":
+    """优先原生 HTTP；8123 不可用时（拒绝空密码 / 端口未监听 / Docker 未就绪）
+    一律回退到容器内 clickhouse-client，避免服务在启动阶段直接崩溃。
+
+    显式传了非空密码时仍严格走 HTTP：此时连接失败属于配置错误，不应被静默兜底。
+    """
+    if password:
+        inserter = HttpInserter(password)
+        inserter.command("SELECT 1")
+        return inserter
+
+    http_error: BaseException | None = None
+    if clickhouse_connect is not None:
         try:
             inserter = HttpInserter(password)
             inserter.command("SELECT 1")
             return inserter
         except Exception as exc:
-            if not is_auth_error(exc):
-                raise
-            print(
-                f"8123 拒绝了空密码，改为容器 {CONTAINER} 里的 clickhouse-client 入库。",
-                file=sys.stderr,
-                flush=True,
-            )
-            return DockerInserter(CONTAINER)
-    if clickhouse_connect is None and password == "":
-        print(
-            f"未安装 clickhouse-connect，改为容器 {CONTAINER} 里的 clickhouse-client 入库。",
-            file=sys.stderr,
-            flush=True,
-        )
-        return DockerInserter(CONTAINER)
-    inserter = HttpInserter(password)
-    inserter.command("SELECT 1")
-    return inserter
+            http_error = exc
+
+    reason = (
+        "未安装 clickhouse-connect" if clickhouse_connect is None
+        else "8123 拒绝了空密码" if is_auth_error(http_error)
+        else f"8123 不可达（{type(http_error).__name__}）"
+    )
+    print(
+        f"{reason}，改走容器 {CONTAINER} 里的 clickhouse-client。",
+        file=sys.stderr,
+        flush=True,
+    )
+    fallback = DockerInserter(CONTAINER)
+    try:
+        fallback.command("SELECT 1")
+    except Exception as exc:
+        raise RuntimeError(
+            f"ClickHouse 两种通道都不可用：8123（{reason}），容器 {CONTAINER}（{exc}）。"
+            "请先启动 Docker Desktop 与容器，或为 default 用户配置密码后使用 --password。"
+        ) from exc
+    return fallback
 
 
 def ensure_schema(inserter) -> None:
@@ -691,8 +737,21 @@ def ensure_schema(inserter) -> None:
 
 
 def detect_encoding(path: Path) -> str:
+    """识别 UTF-8 / GB18030 / UTF-16，避免 UTF-16 文件被当 UTF-8 灌进库。"""
     with path.open("rb") as handle:
         sample = handle.read(65536)
+    if not sample:
+        return "utf-8"
+    if sample.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "utf-16"
+    if sample.count(0) * 4 > len(sample):
+        for encoding in ("utf-16-le", "utf-16-be"):
+            try:
+                decoded = sample.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+            if "\x00" not in decoded and any(ch.isdigit() for ch in decoded):
+                return encoding
     for encoding in ("utf-8-sig", "utf-8", "gb18030", "cp1252"):
         try:
             sample.decode(encoding)
@@ -702,7 +761,7 @@ def detect_encoding(path: Path) -> str:
     return "utf-8"
 
 
-def choose_dialect(sample: str) -> csv.Dialect:
+def choose_dialect(sample: str) -> object:
     try:
         return csv.Sniffer().sniff(sample, delimiters=",\t;|")
     except csv.Error:
@@ -714,7 +773,7 @@ def iter_clean_rows(path: Path):
     with path.open("r", encoding=encoding, newline="") as handle:
         sample = handle.read(65536)
         handle.seek(0)
-        reader = csv.reader(handle, choose_dialect(sample))
+        reader = csv.reader(handle, choose_dialect(sample))  # type: ignore[arg-type]
         try:
             header = next(reader)
         except StopIteration:
@@ -727,6 +786,9 @@ def iter_clean_rows(path: Path):
         indexes = resolve_indexes(header)
         for raw in reader:
             if not raw or not any(item.strip() for item in raw):
+                continue
+            # UTF-16 片段 / 二进制污染整行带 NUL，直接跳过，别灌进主表。
+            if any("\x00" in item for item in raw):
                 continue
             yield clean_row(raw, indexes)
 

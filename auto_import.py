@@ -563,8 +563,27 @@ class RowStats:
 
 
 def detect_encoding(path: Path) -> str:
+    """识别 UTF-8 / GB18030 / UTF-16。
+
+    底库里出现过两类污染源：整个文件是 UTF-16（Excel 另存），以及 UTF-8
+    文件尾部被拼接了一段 UTF-16 文本。后者行级再靠 iter_csv_rows 的 NUL
+    检查拦住；这里负责前者，避免把 \x00 交替的字节当 UTF-8 读进来。
+    """
     with path.open("rb") as handle:
         sample = handle.read(65536)
+    if not sample:
+        return "utf-8"
+    if sample.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return "utf-16"  # Python 会按 BOM 自动选字节序
+    # 无 BOM 的 UTF-16：NUL 密度高时试着解成可读文本（含数字）。
+    if sample.count(0) * 4 > len(sample):
+        for encoding in ("utf-16-le", "utf-16-be"):
+            try:
+                decoded = sample.decode(encoding)
+            except UnicodeDecodeError:
+                continue
+            if "\x00" not in decoded and any(ch.isdigit() for ch in decoded):
+                return encoding
     for encoding in ("utf-8-sig", "utf-8", "gb18030", "cp1252"):
         try:
             sample.decode(encoding)
@@ -592,6 +611,15 @@ def as_text(value: object) -> str:
     return str(value).strip()
 
 
+def is_valid_phone(value: str) -> bool:
+    """入库硬门槛：只接受 7~15 位 ASCII 纯数字号码。
+
+    不使用 str.isdigit()，它会放行全角数字和上标数字；ASCII 逐字符判断
+    还能顺带挡住 \x00、\ufeff 以及 UTF-16 解错留下的控制字符。
+    """
+    return 7 <= len(value) <= 15 and all("0" <= ch <= "9" for ch in value)
+
+
 def clean_row_quiet(raw: list[str], indexes: dict[str, int]) -> tuple:
     """和 import_data.clean_row 同一套 11 列清洗，但不逐行刷终端。
 
@@ -599,6 +627,10 @@ def clean_row_quiet(raw: list[str], indexes: dict[str, int]) -> tuple:
     所以这里直接产出最终元组，省掉原版每行一次 coerce_record 的二次拷贝。
     """
     phone, _ = parse_string(cell(raw, indexes.get("phone")), PHONE_NULLS)
+    if not is_valid_phone(phone):
+        # UTF-16/NUL 污染、二进制片段、列错位都会落到这里。宁可丢一行，
+        # 也不能让 \x00 开头的号码进主表：它会永远排在默认查询首页。
+        raise ValueError(f"非法号码: {phone[:32]!r}")
     if "name" in indexes:
         name, _ = parse_string(cell(raw, indexes.get("name")), NAME_NULLS)
     else:
@@ -656,6 +688,11 @@ def iter_csv_rows(path: Path, stats: RowStats):
                 continue
             if not raw or not any(item.strip() for item in raw):
                 continue
+            # 文件尾部被拼接的 UTF-16 块、ZIP 二进制片段都会带 NUL，
+            # 这里整行丢弃，避免再次产生 \x00 开头的号码。
+            if any("\x00" in item for item in raw):
+                stats.bad += 1
+                continue
             try:
                 yield clean_row_quiet(raw, indexes)
             except (ValueError, IndexError, TypeError):
@@ -668,28 +705,43 @@ def iter_xlsx_rows(path: Path, stats: RowStats):
     except ImportError as exc:
         raise RuntimeError("目录里有 .xlsx，需要 pip install openpyxl") from exc
 
-    workbook = openpyxl.load_workbook(path, read_only=True, data_only=True)
-    try:
-        rows = workbook.active.iter_rows(values_only=True)
+    # 传文件句柄而不是路径：data_base 里存在 .csv 实为 xlsx（PK 头）的文件，
+    # openpyxl 按路径会校验扩展名并拒绝，按句柄只认 ZIP 内容。
+    with path.open("rb") as handle:
+        workbook = openpyxl.load_workbook(handle, read_only=True, data_only=True)
         try:
-            header = next(rows)
-        except StopIteration:
-            raise ValueError("文件是空的") from None
-        indexes = resolve_indexes([as_text(item) for item in header])
-        for raw in rows:
-            values = [as_text(item) for item in raw]
-            if not any(item.strip() for item in values):
-                continue
+            rows = workbook.active.iter_rows(values_only=True)
             try:
-                yield clean_row_quiet(values, indexes)
-            except (ValueError, IndexError, TypeError):
-                stats.bad += 1
-    finally:
-        workbook.close()
+                header = next(rows)
+            except StopIteration:
+                raise ValueError("文件是空的") from None
+            indexes = resolve_indexes([as_text(item) for item in header])
+            for raw in rows:
+                values = [as_text(item) for item in raw]
+                if not any(item.strip() for item in values):
+                    continue
+                if any("\x00" in item for item in values):
+                    stats.bad += 1
+                    continue
+                try:
+                    yield clean_row_quiet(values, indexes)
+                except (ValueError, IndexError, TypeError):
+                    stats.bad += 1
+        finally:
+            workbook.close()
+
+
+def looks_like_xlsx(path: Path) -> bool:
+    """按文件魔数判断，防止 .csv 实为 xlsx 时被当文本灌库。"""
+    try:
+        with path.open("rb") as handle:
+            return handle.read(4) == b"PK\x03\x04"
+    except OSError:
+        return False
 
 
 def iter_rows(path: Path, stats: RowStats):
-    if path.suffix.lower() == ".xlsx":
+    if path.suffix.lower() == ".xlsx" or looks_like_xlsx(path):
         yield from iter_xlsx_rows(path, stats)
     else:
         yield from iter_csv_rows(path, stats)

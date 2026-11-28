@@ -1,0 +1,19 @@
+{
+  "include": ["*.py"],
+  "exclude": ["**/node_modules", "**/__pycache__", ".git"],
+  "reportMissingImports": "warning",
+  "reportMissingModuleSource": "warning",
+  "reportMissingTypeStubs": "warning",
+  "reportUnknownVariableType": "warning",
+  "reportUnknownMemberType": "warning",
+  "reportUnknownParameterType": "warning",
+  "reportMissingTypeArgument": "warning",
+  "reportUntypedFunctionDecorator": "warning",
+  "reportPrivateUsage": "warning",
+  "typeCheckingMode": "basic",
+  "pythonVersion": "3.10",
+  "venvPath": ".",
+  "venv": ".venv",
+  "extraPaths": ["./"],
+  "stubPath": "./stubs"
+}

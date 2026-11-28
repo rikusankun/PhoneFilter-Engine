@@ -89,42 +89,64 @@
     <nav class="flex flex-col gap-1" aria-label="主导航">
       <button class="nav-item" type="button" data-tab="dashboard" aria-current="page">📊 数据看板</button>
       <button class="nav-item" type="button" data-tab="lookup">🔍 号码查询</button>
+      <button class="nav-item" type="button" data-tab="recommend">🎯 名单推荐</button>
+      <button class="nav-item" type="button" data-tab="history">📜 评分历史</button>
+      <button class="nav-item" type="button" data-tab="preview">👁️ 导入预览</button>
+      <button class="nav-item" type="button" data-tab="tags">🏷️ 标签管理</button>
+      <button class="nav-item" type="button" data-tab="batch">📦 批量导出</button>
       <button class="nav-item" type="button" data-tab="import">📥 数据导入</button>
+      <button class="nav-item" type="button" data-tab="scoring">⚖️ 评分权重</button>
     </nav>
   </aside>
 
   <main class="min-h-screen pb-10 pl-64 pr-6 pt-20">
     <section id="panel-dashboard" class="panel">
-      <div class="mb-5 flex items-end justify-between gap-3">
+      <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
         <h1 class="text-2xl font-semibold text-white">数据看板</h1>
-        <p class="text-xs text-slate-500">卡片和图表为示例数据</p>
+        <div class="flex items-center gap-3">
+          <p id="dashboard-status" class="text-xs text-slate-500">正在读取 ClickHouse…</p>
+          <button id="dashboard-refresh" type="button" class="rounded-lg border border-white/10 bg-[#1b2440] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-[#243055] disabled:cursor-wait disabled:opacity-50">刷新</button>
+        </div>
       </div>
-      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-5">
           <p class="text-sm text-slate-400">总底料</p>
-          <p class="mt-3 text-4xl font-bold tabular-nums tracking-tight text-white">80,000</p>
+          <p id="stat-total" class="mt-3 text-3xl font-bold tabular-nums tracking-tight text-white">—</p>
         </article>
         <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-5">
           <p class="text-sm text-slate-400">已触达</p>
-          <p class="mt-3 text-4xl font-bold tabular-nums tracking-tight text-white">9,860</p>
+          <p id="stat-touched" class="mt-3 text-3xl font-bold tabular-nums tracking-tight text-white">—</p>
         </article>
         <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-5">
           <p class="text-sm text-slate-400">触达有效</p>
-          <p class="mt-3 text-4xl font-bold tabular-nums tracking-tight text-white">3,240</p>
+          <p id="stat-valid" class="mt-3 text-3xl font-bold tabular-nums tracking-tight text-white">—</p>
+        </article>
+        <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-5">
+          <p class="text-sm text-slate-400">触达无效</p>
+          <p id="stat-invalid" class="mt-3 text-3xl font-bold tabular-nums tracking-tight text-white">—</p>
         </article>
         <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-5">
           <p class="text-sm text-slate-400">已开客</p>
-          <p class="mt-3 text-4xl font-bold tabular-nums tracking-tight text-white">1,280</p>
+          <p id="stat-opened" class="mt-3 text-3xl font-bold tabular-nums tracking-tight text-white">—</p>
         </article>
       </div>
+      <p id="pool-note" class="mt-2 text-xs text-slate-400">正在读取号码池口径…</p>
+      <p id="funnel-note" class="mt-2 text-xs text-slate-500">触达类指标来自 number_pool / touch_results 表</p>
       <div class="mt-4 grid gap-4 xl:grid-cols-2">
         <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-4">
           <p class="text-sm font-semibold text-slate-200">男女比例</p>
           <div id="chart-gender" class="h-72"></div>
+          <p id="gender-note" class="mt-1 text-xs text-slate-500"></p>
         </article>
         <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-4">
           <p class="text-sm font-semibold text-slate-200">年龄分布</p>
           <div id="chart-age" class="h-72"></div>
+          <p id="age-note" class="mt-1 text-xs text-slate-500"></p>
+        </article>
+        <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-4 xl:col-span-2">
+          <p class="text-sm font-semibold text-slate-200">线索评分分布</p>
+          <div id="chart-score" class="h-72"></div>
+          <p id="score-note" class="mt-1 text-xs text-slate-500"></p>
         </article>
       </div>
     </section>
@@ -145,9 +167,45 @@
           <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最大年龄
             <input id="age-max" name="age_max" type="number" min="0" max="65535" class="h-10 w-36 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
           </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">用户 ID
+            <input id="user-id" name="user_id" value="default" autocomplete="off" class="h-10 w-32 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">号码口径
+            <select id="profile" name="profile" class="h-10 w-56 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="all">全量号码池（含枚举空壳）</option>
+              <option value="named">有姓名线索</option>
+              <option value="verified">完整档案</option>
+              <option value="reachable">可触达（质量口径，可能已触达过）</option>
+              <option value="untouched">未触达（待呼名单，排除所有已触达）</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最小评分
+            <input id="score-min" name="score_min" type="number" min="0" max="100" class="h-10 w-32 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最大评分
+            <input id="score-max" name="score_max" type="number" min="0" max="100" class="h-10 w-32 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">评分等级
+            <select id="score-band" name="score_band" class="h-10 w-40 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="">全部</option>
+              <option value="优质">优质 (80-100)</option>
+              <option value="良好">良好 (60-79)</option>
+              <option value="一般">一般 (40-59)</option>
+              <option value="较弱">较弱 (0-39)</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">按州导出
+            <select id="export-state" name="export_state" class="h-10 w-40 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="">选择州…</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">导出数量
+            <input id="export-limit" name="export_limit" type="number" min="1" value="10000" class="h-10 w-36 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
           <div class="flex gap-2">
             <button id="submit" type="submit" class="h-10 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50">查询</button>
             <button id="export" type="button" class="h-10 rounded-xl border border-blue-400/50 bg-transparent px-4 text-sm font-semibold text-blue-200 transition hover:bg-blue-500/10 disabled:cursor-wait disabled:opacity-50">导出 CSV</button>
+            <button id="export-state-btn" type="button" class="h-10 rounded-xl border border-green-400/50 bg-transparent px-4 text-sm font-semibold text-green-200 transition hover:bg-green-500/10 disabled:cursor-wait disabled:opacity-50" disabled>按州导出</button>
           </div>
         </form>
       </section>
@@ -168,7 +226,8 @@
                 <th class="bg-[#0e1526] px-4 py-3 font-semibold">最近成交日期</th>
                 <th class="bg-[#0e1526] px-4 py-3 font-semibold">邮箱</th>
                 <th class="bg-[#0e1526] px-4 py-3 font-semibold">产权类型</th>
-                <th class="rounded-r-xl bg-[#0e1526] px-4 py-3 font-semibold">入住类型</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">入住类型</th>
+                <th class="rounded-r-xl bg-[#0e1526] px-4 py-3 font-semibold">线索评分</th>
               </tr>
             </thead>
             <tbody id="rows"></tbody>
@@ -182,6 +241,96 @@
       </section>
     </section>
 
+    <section id="panel-recommend" class="panel" hidden>
+      <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <h1 class="text-2xl font-semibold text-white">名单推荐</h1>
+        <p id="recommend-status" class="min-h-6 text-sm font-semibold text-blue-200"></p>
+      </div>
+      <section class="mt-5 rounded-2xl border border-white/10 bg-[#151c2e] p-5">
+        <form id="recommend-form" class="flex flex-wrap items-end gap-4">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">推荐数量
+            <input id="rec-count" name="count" type="number" min="1" max="10000" value="100" class="h-10 w-32 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">号码口径
+            <select id="rec-profile" name="profile" class="h-10 w-48 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="untouched">未触达（待呼，推荐）</option>
+              <option value="verified">完整档案</option>
+              <option value="reachable">可触达（含已触达）</option>
+              <option value="named">有姓名线索</option>
+              <option value="all">全量号码池</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最小评分
+            <input id="rec-score-min" name="score_min" type="number" min="0" max="100" value="60" class="h-10 w-28 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最大评分
+            <input id="rec-score-max" name="score_max" type="number" min="0" max="100" value="100" class="h-10 w-28 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">评分等级
+            <select id="rec-score-band" name="score_band" class="h-10 w-40 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="">全部</option>
+              <option value="优质">优质 (80-100)</option>
+              <option value="良好">良好 (60-79)</option>
+              <option value="一般">一般 (40-59)</option>
+              <option value="较弱">较弱 (0-39)</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">州
+            <select id="rec-state" name="state" class="h-10 w-32 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="">全部</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">性别
+            <select id="rec-gender" name="gender" class="h-10 w-32 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="">全部</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最小年龄
+            <input id="rec-age-min" name="age_min" type="number" min="0" max="65535" class="h-10 w-28 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最大年龄
+            <input id="rec-age-max" name="age_max" type="number" min="0" max="65535" class="h-10 w-28 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <div class="flex gap-2">
+            <button id="rec-fetch" type="submit" class="h-10 rounded-xl bg-green-600 px-4 text-sm font-semibold text-white transition hover:bg-green-500 disabled:cursor-wait disabled:opacity-50">获取名单</button>
+            <button id="rec-export" type="button" class="h-10 rounded-xl border border-green-400/50 bg-transparent px-4 text-sm font-semibold text-green-200 transition hover:bg-green-500/10 disabled:cursor-wait disabled:opacity-50" disabled>导出 CSV</button>
+          </div>
+        </form>
+      </section>
+      <p id="rec-summary" class="mt-4 min-h-6 text-sm font-semibold text-green-200"></p>
+      <section class="mt-2 rounded-2xl border border-white/10 bg-[#151c2e] p-3">
+        <div class="overflow-x-auto">
+          <table class="w-full border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr class="text-left text-xs tracking-wide text-slate-400">
+                <th class="rounded-l-xl bg-[#0e1526] px-4 py-3 font-semibold">状态</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">号码</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">姓名</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">年龄</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">性别</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">估值</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">权益</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">最近成交额</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">最近成交日期</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">邮箱</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">产权类型</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">入住类型</th>
+                <th class="rounded-r-xl bg-[#0e1526] px-4 py-3 font-semibold">线索评分</th>
+              </tr>
+            </thead>
+            <tbody id="rec-rows"></tbody>
+          </table>
+        </div>
+        <nav id="rec-pager" class="mt-3 flex items-center justify-end gap-2 px-2 pb-1" hidden>
+          <button id="rec-page-prev" type="button">上一页</button>
+          <div id="rec-page-numbers"></div>
+          <button id="rec-page-next" type="button">下一页</button>
+        </nav>
+      </section>
+    </section>
+
     <section id="panel-import" class="panel" hidden>
       <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
         <h1 class="text-2xl font-semibold text-white">数据导入</h1>
@@ -190,38 +339,339 @@
       <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
         <div class="rounded-xl border border-white/10 bg-[#151c2e] p-3">
           <p class="text-sm font-semibold text-slate-100">底库</p>
-          <p class="mt-1 text-xs text-slate-500">CSV / TXT，每 10 万条写入</p>
-          <input id="file-base" type="file" accept=".csv,.txt,text/csv,text/plain" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
+          <p class="mt-1 text-xs text-slate-500">CSV / TXT，可一次选多个文件，逐个串行写入</p>
+          <input id="file-base" type="file" multiple accept=".csv,.txt,text/csv,text/plain" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
           <button type="button" data-upload="#file-base" data-url="/upload_base" class="mt-3 h-9 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50">上传</button>
         </div>
         <div class="rounded-xl border border-white/10 bg-[#151c2e] p-3">
-          <p class="text-sm font-semibold text-slate-100">触达池</p>
-          <p class="mt-1 text-xs text-slate-500">TXT / CSV / XLSX，标记已触达</p>
-          <input id="file-pool" type="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
+          <p class="text-sm font-semibold text-slate-100">已触达（结果未定）</p>
+          <p class="mt-1 text-xs text-slate-500">发过短信但没聊成，不算有效 / 无效 / 开客；可一次选多个文件</p>
+          <input id="file-pool" type="file" multiple accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
           <button type="button" data-upload="#file-pool" data-url="/upload_pool" class="mt-3 h-9 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50">上传</button>
         </div>
         <div class="rounded-xl border border-white/10 bg-[#151c2e] p-3">
           <p class="text-sm font-semibold text-slate-100">无效</p>
-          <p class="mt-1 text-xs text-slate-500">TXT / CSV / XLSX，标记触达无效</p>
-          <input id="file-invalid" type="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
+          <p class="mt-1 text-xs text-slate-500">TXT / CSV / XLSX，可多选，标记触达无效</p>
+          <input id="file-invalid" type="file" multiple accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
           <button type="button" data-upload="#file-invalid" data-url="/upload_invalid" class="mt-3 h-9 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50">上传</button>
         </div>
         <div class="rounded-xl border border-white/10 bg-[#151c2e] p-3">
           <p class="text-sm font-semibold text-slate-100">有效</p>
-          <p class="mt-1 text-xs text-slate-500">TXT / CSV / XLSX，标记触达有效</p>
-          <input id="file-valid" type="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
+          <p class="mt-1 text-xs text-slate-500">TXT / CSV / XLSX，可多选，标记触达有效</p>
+          <input id="file-valid" type="file" multiple accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
           <button type="button" data-upload="#file-valid" data-url="/upload_valid" class="mt-3 h-9 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50">上传</button>
         </div>
         <div class="rounded-xl border border-white/10 bg-[#151c2e] p-3">
           <p class="text-sm font-semibold text-slate-100">开客</p>
-          <p class="mt-1 text-xs text-slate-500">TXT / CSV / XLSX，标记触达已开客</p>
-          <input id="file-customer" type="file" accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
+          <p class="mt-1 text-xs text-slate-500">TXT / CSV / XLSX，可多选，标记触达已开客</p>
+          <input id="file-customer" type="file" multiple accept=".csv,.txt,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="mt-3 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" />
           <button type="button" data-upload="#file-customer" data-url="/upload_customer" class="mt-3 h-9 w-full rounded-lg bg-blue-600 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50">上传</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="panel-history" class="panel" hidden>
+      <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <h1 class="text-2xl font-semibold text-white">评分变更历史</h1>
+        <p id="history-status" class="min-h-6 text-sm font-semibold text-blue-200"></p>
+      </div>
+      <section class="mt-5 rounded-2xl border border-white/10 bg-[#151c2e] p-5">
+        <form id="history-form" class="flex flex-wrap items-end gap-4">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">电话号码
+            <input id="hist-phone" name="phone" placeholder="如 15551234567" autocomplete="off" class="h-10 w-56 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" required />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">返回条数
+            <input id="hist-limit" name="limit" type="number" min="1" max="1000" value="50" class="h-10 w-28 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <div class="flex gap-2">
+            <button id="hist-query" type="submit" class="h-10 rounded-xl bg-purple-600 px-4 text-sm font-semibold text-white transition hover:bg-purple-500 disabled:cursor-wait disabled:opacity-50">查询历史</button>
+          </div>
+        </form>
+      </section>
+      <p id="hist-summary" class="mt-4 min-h-6 text-sm font-semibold text-purple-200"></p>
+      <section class="mt-2 rounded-2xl border border-white/10 bg-[#151c2e] p-3">
+        <div class="overflow-x-auto">
+          <table class="w-full border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr class="text-left text-xs tracking-wide text-slate-400">
+                <th class="rounded-l-xl bg-[#0e1526] px-4 py-3 font-semibold">时间</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">原因</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">旧分</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">新分</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">变化</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">旧等级</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">新等级</th>
+                <th class="rounded-r-xl bg-[#0e1526] px-4 py-3 font-semibold">详情</th>
+              </tr>
+            </thead>
+            <tbody id="hist-rows"></tbody>
+          </table>
+        </div>
+        <nav id="hist-pager" class="mt-3 flex items-center justify-end gap-2 px-2 pb-1" hidden>
+          <button id="hist-page-prev" type="button">上一页</button>
+          <div id="hist-page-numbers"></div>
+          <button id="hist-page-next" type="button">下一页</button>
+        </nav>
+      </section>
+    </section>
+
+    </section>
+
+    <section id="panel-preview" class="panel" hidden>
+      <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <h1 class="text-2xl font-semibold text-white">导入预览</h1>
+        <p id="preview-status" class="min-h-6 text-sm font-semibold text-blue-200"></p>
+      </div>
+      <section class="mt-5 rounded-2xl border border-white/10 bg-[#151c2e] p-5">
+        <form id="preview-form" class="flex flex-wrap items-end gap-4">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">CSV/TXT 文件
+            <input id="preview-file" type="file" accept=".csv,.txt,text/csv,text/plain" class="mt-1 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-800 file:px-2 file:py-1 file:text-xs file:text-slate-100" required />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">采样行数
+            <input id="preview-sample" name="sample" type="number" min="100" max="10000" value="2000" class="h-10 w-32 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <div class="flex gap-2">
+            <button id="preview-run" type="submit" class="h-10 rounded-xl bg-cyan-600 px-4 text-sm font-semibold text-white transition hover:bg-cyan-500 disabled:cursor-wait disabled:opacity-50">开始预览</button>
+          </div>
+        </form>
+      </section>
+      <p id="preview-summary" class="mt-4 min-h-6 text-sm font-semibold text-cyan-200"></p>
+
+      <!-- 预览结果卡片 -->
+      <div id="preview-results" class="mt-4 grid gap-4 md:grid-cols-4" hidden>
+        <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-4">
+          <p class="text-sm text-slate-400">新增</p>
+          <p id="prev-new" class="mt-2 text-3xl font-bold tabular-nums text-green-400">—</p>
+        </article>
+        <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-4">
+          <p class="text-sm text-slate-400">合并更新</p>
+          <p id="prev-merged" class="mt-2 text-3xl font-bold tabular-nums text-blue-400">—</p>
+        </article>
+        <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-4">
+          <p class="text-sm text-slate-400">跳过(无变化)</p>
+          <p id="prev-skipped" class="mt-2 text-3xl font-bold tabular-nums text-slate-400">—</p>
+        </article>
+        <article class="rounded-2xl border border-white/10 bg-[#151c2e] p-4">
+          <p class="text-sm text-slate-400">采样行数</p>
+          <p id="prev-sampled" class="mt-2 text-3xl font-bold tabular-nums text-white">—</p>
+        </article>
+      </div>
+
+      <!-- 评分分布 -->
+      <section id="preview-score-chart" class="mt-4 rounded-2xl border border-white/10 bg-[#151c2e] p-4" hidden>
+        <p class="text-sm font-semibold text-slate-200 mb-3">预估评分分布</p>
+        <div id="chart-preview-score" class="h-64"></div>
+      </section>
+
+      <!-- 字段覆盖率 -->
+      <section id="preview-fields" class="mt-4 rounded-2xl border border-white/10 bg-[#151c2e] p-4" hidden>
+        <p class="text-sm font-semibold text-slate-200 mb-3">字段覆盖率</p>
+        <div id="preview-fields-list" class="space-y-2"></div>
+      </section>
+
+      <!-- 警告/错误 -->
+      <section id="preview-warnings" class="mt-4 rounded-2xl border border-amber-400/20 bg-amber-900/20 p-4" hidden>
+        <p class="text-sm font-semibold text-amber-200 mb-2">⚠️ 发现问题</p>
+        <ul id="preview-warnings-list" class="space-y-1 text-xs text-amber-100"></ul>
+      </section>
+
+      <!-- 样本明细 -->
+      <section id="preview-sample" class="mt-4 rounded-2xl border border-white/10 bg-[#151c2e] p-3" hidden>
+        <p class="text-sm font-semibold text-slate-200 mb-3">样本明细 (前 10 行)</p>
+        <div class="overflow-x-auto">
+          <table class="w-full border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr class="text-left text-xs tracking-wide text-slate-400">
+                <th class="rounded-l-xl bg-[#0e1526] px-4 py-3 font-semibold">号码</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">动作</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">评分</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">等级</th>
+                <th class="rounded-r-xl bg-[#0e1526] px-4 py-3 font-semibold">变化</th>
+              </tr>
+            </thead>
+            <tbody id="prev-sample-rows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="mt-4 flex gap-3">
+        <button id="preview-confirm" type="button" class="h-10 rounded-xl bg-green-600 px-4 text-sm font-semibold text-white transition hover:bg-green-500 disabled:cursor-wait disabled:opacity-50" disabled>确认导入</button>
+        <button id="preview-cancel" type="button" class="h-10 rounded-xl border border-slate-400/50 bg-transparent px-4 text-sm font-semibold text-slate-200 transition hover:bg-slate-500/10 disabled:cursor-wait disabled:opacity-50">取消</button>
+      </div>
+    </section>
+
+    <section id="panel-tags" class="panel" hidden>
+      <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <h1 class="text-2xl font-semibold text-white">标签管理</h1>
+        <p id="tags-status" class="min-h-6 text-sm font-semibold text-cyan-200"></p>
+      </div>
+      <section class="mt-5 rounded-2xl border border-white/10 bg-[#151c2e] p-5">
+        <p class="mb-4 text-sm text-slate-400">点击标签可筛选号码。标签基于号码画像自动生成，包含资质、意向、触达、画像四大类。</p>
+        <form id="tags-filter-form" class="flex flex-wrap items-end gap-4 mb-6">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">包含标签
+            <input id="tags-filter-tags" name="tags" placeholder="如 高净值,首套房" class="h-10 w-64 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">号码口径
+            <select id="tags-filter-profile" name="profile" class="h-10 w-48 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="untouched">未触达（待呼）</option>
+              <option value="verified">完整档案</option>
+              <option value="reachable">可触达</option>
+              <option value="named">有姓名线索</option>
+              <option value="all">全量号码池</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最小评分
+            <input id="tags-filter-score-min" name="score_min" type="number" min="0" max="100" value="0" class="h-10 w-28 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最大评分
+            <input id="tags-filter-score-max" name="score_max" type="number" min="0" max="100" value="100" class="h-10 w-28 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <div class="flex gap-2">
+            <button id="tags-filter-btn" type="submit" class="h-10 rounded-xl bg-cyan-600 px-4 text-sm font-semibold text-white transition hover:bg-cyan-500 disabled:cursor-wait disabled:opacity-50">筛选</button>
+            <button id="tags-export-btn" type="button" class="h-10 rounded-xl border border-cyan-400/50 bg-transparent px-4 text-sm font-semibold text-cyan-200 transition hover:bg-cyan-500/10 disabled:cursor-wait disabled:opacity-50" disabled>导出 CSV</button>
+          </div>
+        </form>
+      </section>
+      <p id="tags-summary" class="mt-4 min-h-6 text-sm font-semibold text-cyan-200"></p>
+      <section class="mt-2 rounded-2xl border border-white/10 bg-[#151c2e] p-3">
+        <div class="overflow-x-auto">
+          <table class="w-full border-separate border-spacing-0 text-sm">
+            <thead>
+              <tr class="text-left text-xs tracking-wide text-slate-400">
+                <th class="rounded-l-xl bg-[#0e1526] px-4 py-3 font-semibold">状态</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">号码</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">姓名</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">年龄</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">性别</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">估值</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">权益</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">最近成交额</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">最近成交日期</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">邮箱</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">产权类型</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">入住类型</th>
+                <th class="bg-[#0e1526] px-4 py-3 font-semibold">线索评分</th>
+                <th class="rounded-r-xl bg-[#0e1526] px-4 py-3 font-semibold">标签</th>
+              </tr>
+            </thead>
+            <tbody id="tags-rows"></tbody>
+          </table>
+        </div>
+        <nav id="tags-pager" class="mt-3 flex items-center justify-end gap-2 px-2 pb-1" hidden>
+          <button id="tags-page-prev" type="button">上一页</button>
+          <div id="tags-page-numbers"></div>
+          <button id="tags-page-next" type="button">下一页</button>
+        </nav>
+      </section>
+    </section>
+
+    <section id="panel-batch" class="panel" hidden>
+      <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <h1 class="text-2xl font-semibold text-white">批量导出切片</h1>
+        <p id="batch-status" class="min-h-6 text-sm font-semibold text-purple-200"></p>
+      </div>
+      <section class="mt-5 rounded-2xl border border-white/10 bg-[#151c2e] p-5">
+        <form id="batch-form" class="flex flex-wrap items-end gap-4">
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">用户 ID
+            <input id="batch-user-id" name="user_id" value="default" class="h-10 w-32 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" required />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">切片维度
+            <select id="batch-slice-by" name="slice_by" class="h-10 w-48 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="state">按州</option>
+              <option value="score_band">按评分等级</option>
+              <option value="profile">按号码口径</option>
+              <option value="tag">按标签</option>
+              <option value="score_range">按分数段</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">号码口径
+            <select id="batch-profile" name="profile" class="h-10 w-48 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="all">全量号码池</option>
+              <option value="named">有姓名线索</option>
+              <option value="verified">完整档案</option>
+              <option value="reachable">可触达</option>
+              <option value="untouched">未触达</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最小评分
+            <input id="batch-score-min" name="score_min" type="number" min="0" max="100" class="h-10 w-28 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">最大评分
+            <input id="batch-score-max" name="score_max" type="number" min="0" max="100" class="h-10 w-28 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">评分等级
+            <select id="batch-score-band" name="score_band" class="h-10 w-40 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30">
+              <option value="">全部</option>
+              <option value="优质">优质</option>
+              <option value="良好">良好</option>
+              <option value="一般">一般</option>
+              <option value="较弱">较弱</option>
+            </select>
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">标签
+            <input id="batch-tags" name="tags" placeholder="如 高净值,首套房" class="h-10 w-56 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">指定州
+            <input id="batch-states" name="states" placeholder="如 CA,TX,NY" class="h-10 w-56 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex flex-col gap-1.5 text-xs font-semibold text-slate-300">每文件行数
+            <input id="batch-chunk" name="chunk_size" type="number" min="1000" max="1000000" value="50000" class="h-10 w-32 rounded-xl border border-white/10 bg-[#0b1020] px-3 text-sm text-white outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/30" />
+          </label>
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-300">
+            <input id="batch-zip" name="zip_output" type="checkbox" checked class="w-4 h-4 accent-purple-500" />
+            打包 ZIP
+          </label>
+          <label class="flex items-center gap-2 text-xs font-semibold text-slate-300">
+            <input id="batch-async" name="async_mode" type="checkbox" class="w-4 h-4 accent-purple-500" />
+            异步模式 (>10万行自动开启)
+          </label>
+          <div class="flex gap-2">
+            <button id="batch-submit" type="submit" class="h-10 rounded-xl bg-purple-600 px-4 text-sm font-semibold text-white transition hover:bg-purple-500 disabled:cursor-wait disabled:opacity-50">开始导出</button>
+            <button id="batch-cancel" type="button" class="h-10 rounded-xl border border-slate-400/50 bg-transparent px-4 text-sm font-semibold text-slate-200 transition hover:bg-slate-500/10 disabled:cursor-wait disabled:opacity-50" disabled>取消</button>
+          </div>
+        </form>
+      </section>
+      <p id="batch-summary" class="mt-4 min-h-6 text-sm font-semibold text-purple-200"></p>
+      <section id="batch-progress" class="mt-4 rounded-2xl border border-white/10 bg-[#151c2e] p-5" hidden>
+        <p class="text-sm font-semibold text-slate-200 mb-3">导出进度</p>
+        <div class="space-y-3">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span id="batch-progress-text">准备中...</span>
+              <span id="batch-progress-pct">0%</span>
+            </div>
+            <div class="h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div id="batch-progress-bar" class="h-full bg-purple-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+          </div>
+          <div id="batch-files-list" class="space-y-1 text-xs text-slate-300"></div>
+        </div>
+      </section>
+      <section id="batch-result" class="mt-4 rounded-2xl border border-white/10 bg-[#151c2e] p-4" hidden>
+        <p class="text-sm font-semibold text-slate-200 mb-3">导出完成</p>
+        <div id="batch-file-links" class="space-y-2"></div>
+        <button id="batch-download-all" type="button" class="mt-4 h-10 rounded-xl bg-green-600 px-4 text-sm font-semibold text-white transition hover:bg-green-500 disabled:cursor-wait disabled:opacity-50" disabled>下载全部 (ZIP)</button>
+      </section>
+    </section>
+
+    <section id="panel-scoring" class="panel" hidden>
+      <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <h1 class="text-2xl font-semibold text-white">评分权重配置</h1>
+        <p id="scoring-status" class="min-h-6 text-sm font-semibold text-blue-200"></p>
+      </div>
+      <div class="rounded-2xl border border-white/10 bg-[#151c2e] p-5">
+        <p class="mb-4 text-sm text-slate-400">权重总和应为 100。修改后立即生效，无需重启服务。下次计算评分时自动使用新权重。</p>
+        <div id="weights-form" class="space-y-4"></div>
+        <div class="mt-4 flex gap-3">
+          <p id="weight-total" class="text-sm text-slate-400 self-center">总计: 100</p>
+          <button id="save-weights" type="button" class="h-10 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-wait disabled:opacity-50">保存权重</button>
+          <button id="reset-weights" type="button" class="h-10 rounded-xl border border-amber-400/50 bg-transparent px-4 text-sm font-semibold text-amber-200 transition hover:bg-amber-500/10 disabled:cursor-wait disabled:opacity-50">重置默认</button>
         </div>
       </div>
     </section>
   </main>
   <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
-  <script type="module" src="/static/app.js?v=10"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script type="module" src="/static/app.js?v=24"></script>
 </body>
 </html>
